@@ -2,6 +2,7 @@ import type { PrismaClient } from "@prisma/client";
 import { google } from "googleapis";
 import { getGoogleOAuthClient } from "@/server/google-client";
 import { loadApTraderFeed } from "@/server/today-feed/ap-trader-feed";
+import { isPushedSourceId } from "@/lib/v2/source-events";
 import { loadRykasFeed } from "@/server/today-feed/rykas-feed";
 import { ingestSourceEvents, recordSourceSync } from "@/server/v2/ingest";
 import { apCardsToEvents, apRecoveredEvents, goneEvents, rykasCardsToEvents, starredToEvents, type StarredMessage } from "@/server/v2/sources/adapters";
@@ -46,8 +47,12 @@ export async function syncRykas(userId: string, db: PrismaClient, now = new Date
     return { skipped: feed.status };
   }
   const events = rykasCardsToEvents(feed.cards, now);
-  // Stale data is shown but never used to declare items gone.
-  const gone = feed.status === "STALE" ? [] : goneEvents("RYKAS", await openKeys(userId, "RYKAS", db), new Set(events.map((event) => event.sourceId)), now);
+  // Stale data is shown but never used to declare items gone. Only Agent HQ's own cards can go GONE here: pushed
+  // RYKAS items (the Close Desk's monthly-close counts) are not in this reading and are left alone.
+  const gone = feed.status === "STALE"
+    ? []
+    : goneEvents("RYKAS", (await openKeys(userId, "RYKAS", db)).filter((row) => !isPushedSourceId("RYKAS", row.sourceId)),
+      new Set(events.map((event) => event.sourceId)), now);
   const results = await ingestSourceEvents(userId, [...events, ...gone], db);
   await recordSourceSync(userId, "RYKAS", feed.status !== "STALE", feed.status === "STALE" ? "Data is stale" : null, db);
   return { events: results.length };

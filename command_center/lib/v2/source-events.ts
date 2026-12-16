@@ -14,6 +14,16 @@ export const SOURCE_SYSTEMS = ["RYKAS", "EBAY", "STORE_ROUTE", "AP_TRADER", "CAS
 export const HANDOFF_SYSTEMS = new Set<string>(["CHATGPT"]);
 export type SourceSystem = (typeof SOURCE_SYSTEMS)[number];
 
+// Items a source pushes itself through POST /api/v2/ingest under a system that also has a pulled reading. RYKAS has
+// both: Agent HQ's Rykas cards (pulled by syncRykas, which marks absent cards GONE) and the Close Desk's monthly-close
+// counts (pushed from the Rykas PC as `monthly-close:YYYY-MM`). A pulled reading never sweeps pushed items, and a push
+// of only pushed items does not count as that reading's sync.
+export const PUSHED_SOURCE_ID_PREFIXES: Partial<Record<SourceSystem, readonly string[]>> = { RYKAS: ["monthly-close:"] };
+
+export function isPushedSourceId(system: string, sourceId: string) {
+  return (PUSHED_SOURCE_ID_PREFIXES[system as SourceSystem] ?? []).some((prefix) => sourceId.startsWith(prefix));
+}
+
 // ACTION: work for Ryan. INCIDENT: a source condition; local "Done" means
 // "I inspected/handled my part" and the item stays open until the source
 // reports recovery. OFFER: an opportunity that can expire.
